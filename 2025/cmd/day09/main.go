@@ -14,10 +14,6 @@ type point struct {
 	y int
 }
 
-// > 126194866
-// < 4723895540
-// < 4726825970
-// < 4726825970
 func main() {
 	fmt.Println("--- Day 9: Movie Theatre ---")
 	fmt.Println()
@@ -32,15 +28,22 @@ func main() {
 			y: aoc.ToInt(elements[1])})
 	}
 
-	maxRectArea := getMaxRectangleArea(points)
-	maxRedGreenRectArea := getMaxRedGreenRectangleArea(points)
+	maxRectArea, maxRedGreenRectArea := getMaxRectangleArea(points)
+	// maxRedGreenRectArea := getMaxRedGreenRectangleArea(points)
 
 	fmt.Println()
 	fmt.Printf("Largest           : %d\n", maxRectArea)
 	fmt.Printf("Largest Red/Green : %d\n", maxRedGreenRectArea)
 }
 
-func getMaxRectangleArea(points []point) int {
+func getMaxRectangleArea(points []point) (int, int) {
+	type rect struct {
+		p1   point
+		p2   point
+		area int
+	}
+	var rects []rect
+
 	// Find largest rect.
 	var largestRectangleArea int
 
@@ -51,9 +54,10 @@ func getMaxRectangleArea(points []point) int {
 			}
 
 			area := rectangleArea(points[i], points[j])
+			rects = append(rects, rect{points[i], points[j], area})
 			if area > largestRectangleArea {
 				fmt.Printf(
-					" - ✅ Found new largest rectangle from %d,%d -> %d,%d == %d\n",
+					" - ✅ Found new largest rectangle %d,%d -> %d,%d == %d\n",
 					points[i].x,
 					points[i].y,
 					points[j].x,
@@ -65,180 +69,34 @@ func getMaxRectangleArea(points []point) int {
 	}
 	fmt.Println()
 
-	return largestRectangleArea
-}
-
-func getMaxRedGreenRectangleArea(points []point) any {
-	var minRows = math.MaxInt
-	var minCols = math.MaxInt
-	var rows int
-	var cols int
-	grid := map[point]bool{}
-
-	// Find red titles.
-	for _, p := range points {
-		grid[p] = true
-
-		if p.y > rows {
-			rows = p.y
-		}
-
-		if p.y < minRows {
-			minRows = p.y
-		}
-
-		if p.x < minCols {
-			minCols = p.x
-		}
-
-		if p.x > cols {
-			cols = p.x
-		}
-	}
-
-	// Find green titles (boundary).
-	for i := range points {
-		var current point = points[i]
-		var last point
-		switch i {
-		case 0:
-			last = points[len(points)-1]
-		default:
-			last = points[i-1]
-		}
-
-		next := current
-		for next != last {
-			switch {
-			case current.x > last.x:
-				next.x--
-			case current.x < last.x:
-				next.x++
-			case current.y < last.y:
-				next.y++
-			case current.y > last.y:
-				next.y--
-			}
-			grid[next] = true
-		}
-	}
-
 	// Find largest red/green rect.
-	var result int
-	isContained := getIsContained(points, grid)
-	visited := map[string]bool{}
+	var largestRedGreenRectangleArea int
+	boundary := getBoundary(points)
+	exclusionZone := getExclusionZone(point{0, points[0].y}, boundary)
+	hasOverlap := getHasOverlap(exclusionZone)
 
-	// DEBUG: Remove later.
-	for y := minRows; y <= rows; y++ {
-		p := point{0, y}
-		contained := isContained(p)
-		if contained {
-			fmt.Printf(" - ❌ Error y: %d\n", p.y)
-		}
-	}
-	// os.Exit(0)
-	// DEBUG: Remove later.
+	slices.SortFunc(rects, func(a, b rect) int {
+		return b.area - a.area
+	})
 
-	for i := range len(points) {
-		p1 := points[i]
-		for j := range len(points) {
-			if i == j {
-				continue
-			}
+	for i, r := range rects {
+		fmt.Printf(
+			" - ❓ Testing rectangle %d of %d                     \r", i, len(rects))
 
-			pointsKey := getPointsKey(p1, points[j])
-			if visited[pointsKey] {
-				continue
-			}
-			visited[pointsKey] = true
-
-			p2 := points[j]
-			p3 := point{p1.x, p2.y}
-			p4 := point{p2.x, p1.y}
-			p5 := point{
-				x: (p1.x + p2.x) / 2,
-				y: (p1.y + p2.y) / 2,
-			}
-
-			var contained bool
-			if isContained(p1) && isContained(p2) && isContained(p3) && isContained(p4) && isContained(p5) {
-				contained = true
-			}
-
-			if !contained {
-				fmt.Printf(" - ❌ rejected %d,%d -> %d,%d\n", p1.x, p1.y, p2.x, p2.y)
-				continue
-			}
-
-			area := rectangleArea(p1, p2)
-			if area > result {
-				// if contained {
-				fmt.Printf(
-					" - ✅ Found new largest red/green rectangle from %d,%d -> %d,%d == %d\n",
-					p1.x,
-					p1.y,
-					p2.x,
-					p2.y,
-					area)
-				result = area
-			}
-
-			// debugPrint(p1, p2, p3, p4, p5, grid, rows, cols)
+		if !hasOverlap(r.p1, r.p2) {
+			largestRedGreenRectangleArea = r.area
+			fmt.Printf(
+				" - ✅ Found new largest red/green rectangle %d,%d -> %d,%d == %d\n",
+				r.p1.x,
+				r.p1.y,
+				r.p2.x,
+				r.p2.y,
+				r.area)
+			break
 		}
 	}
 
-	return result
-}
-
-func debugPrint(p1, p2, p3, p4, p5 point, grid map[point]bool, rows, cols int) {
-	for y := range rows + 1 {
-		for x := range cols + 1 {
-			p := point{x, y}
-
-			switch {
-			case p == p5:
-				fmt.Print("!")
-			case p == p1 || p == p2:
-				fmt.Print("@")
-			case p == p3 || p == p4:
-				fmt.Print("x")
-			case grid[p]:
-				fmt.Print("#")
-			default:
-				fmt.Print(".")
-			}
-		}
-		fmt.Println()
-	}
-	fmt.Println()
-
-	fmt.Scanln("press enter to continue")
-	fmt.Println()
-
-}
-
-func getPointsKey(p1, p2 point) string {
-	var minP point
-	var maxP point
-	if p1.x == p2.x {
-		if p1.y < p2.y {
-			minP = p1
-			maxP = p2
-		} else {
-			minP = p2
-			maxP = p1
-		}
-	}
-
-	if p1.x < p2.x {
-		minP = p1
-		maxP = p2
-	} else {
-		minP = p2
-		maxP = p1
-	}
-
-	return fmt.Sprintf("%d,%d->%d,%d", minP.x, minP.y, maxP.x, maxP.y)
+	return largestRectangleArea, largestRedGreenRectangleArea
 }
 
 func rectangleArea(p1, p2 point) int {
@@ -247,10 +105,64 @@ func rectangleArea(p1, p2 point) int {
 	return width * height
 }
 
-func getIsContained(points []point, grid map[point]bool) func(p point) bool {
-	idx := map[int][]point{}
+func getHasOverlap(grid map[point]bool) func(p1, p2 point) bool {
+	xIdx := map[int][]point{}
+	yIdx := map[int][]point{}
 
-	// Find vertical lines
+	for k := range grid {
+		xIdx[k.x] = append(xIdx[k.x], k)
+		yIdx[k.y] = append(yIdx[k.y], k)
+	}
+
+	return func(p1, p2 point) bool {
+		p12 := point{p1.x, p2.y}
+		p21 := point{p2.x, p1.y}
+
+		min := func(a, b int) int { return int(math.Min(float64(a), float64(b))) }
+		max := func(a, b int) int { return int(math.Max(float64(a), float64(b))) }
+
+		corners := []point{p1, p12, p2, p21, p1}
+		for i := range len(corners) {
+			if i == 0 {
+				continue
+			}
+
+			from := corners[i-1]
+			to := corners[i]
+
+			minX := min(from.x, to.x)
+			maxX := max(from.x, to.x)
+			minY := min(from.y, to.y)
+			maxY := max(from.y, to.y)
+
+			if from.x == to.x {
+				for _, xPoint := range xIdx[from.x] {
+					if xPoint.y >= minY && xPoint.y <= maxY {
+						if grid[xPoint] {
+							return true
+						}
+					}
+				}
+			}
+
+			if from.y == to.y {
+				for _, yPoint := range yIdx[from.y] {
+					if yPoint.x >= minX && yPoint.x <= maxX {
+						if grid[yPoint] {
+							return true
+						}
+					}
+				}
+			}
+		}
+
+		return false
+	}
+}
+
+func getBoundary(points []point) map[point]bool {
+	boundary := map[point]bool{}
+
 	for i := range points {
 		var current point = points[i]
 		var last point
@@ -261,8 +173,6 @@ func getIsContained(points []point, grid map[point]bool) func(p point) bool {
 			last = points[i-1]
 		}
 
-		idx[current.y] = append(idx[current.y], current)
-
 		next := current
 		for next != last {
 			switch {
@@ -272,57 +182,68 @@ func getIsContained(points []point, grid map[point]bool) func(p point) bool {
 				next.x++
 			case current.y < last.y:
 				next.y++
-				idx[next.y] = append(idx[next.y], next)
 			case current.y > last.y:
 				next.y--
-				idx[next.y] = append(idx[next.y], next)
 			}
+			boundary[next] = true
 		}
 	}
 
-	// Sort rows.
-	for k := range idx {
-		idx[k] = deduplicate(idx[k])
-		slices.SortFunc(idx[k], func(a, b point) int {
-			return a.x - b.x
-		})
-	}
-
-	verticalGrid := map[point]bool{}
-	for _, v := range idx {
-		for _, ik := range v {
-			verticalGrid[point{ik.x, ik.y}] = true
-		}
-	}
-	// debugPrint(point{}, point{}, point{}, point{}, point{}, verticalGrid, 12, 12)
-
-	return func(p point) bool {
-		var crossings int
-
-		if grid[p] {
-			return true
-		}
-
-		xItems := idx[p.y]
-		for _, item := range xItems {
-			if item.x < p.x {
-				continue
-			}
-			crossings++
-		}
-
-		return crossings%2 == 1
-	}
+	return boundary
 }
 
-func deduplicate(points []point) []point {
-	seen := map[point]bool{}
-	var result []point
-	for _, p := range points {
-		if !seen[p] {
-			seen[p] = true
-			result = append(result, p)
+func getExclusionZone(from point, grid map[point]bool) map[point]bool {
+	exclusionZone := map[point]bool{}
+
+	// Find exterior of grid.
+	current := from
+	for {
+		if grid[point{current.x + 1, current.y}] {
+			break
 		}
+		current.x++
 	}
-	return result
+
+	q := []point{current}
+	visited := map[point]bool{}
+
+	for len(q) > 0 {
+		item := q[0]
+		q = q[1:]
+
+		if visited[item] {
+			continue
+		}
+		visited[item] = true
+
+		if grid[item] {
+			continue
+		}
+
+		var gridNeighbours int
+		for x := -1; x <= 1; x++ {
+			for y := -1; y <= 1; y++ {
+				if x == 0 && y == 0 {
+					continue
+				}
+				neighbour := point{item.x + x, item.y + y}
+				if grid[neighbour] {
+					gridNeighbours++
+				}
+			}
+		}
+
+		if gridNeighbours == 0 {
+			continue
+		}
+
+		exclusionZone[item] = true
+
+		q = append(q, point{item.x + 1, item.y})
+		q = append(q, point{item.x - 1, item.y})
+		q = append(q, point{item.x, item.y + 1})
+		q = append(q, point{item.x, item.y - 1})
+	}
+
+	return exclusionZone
 }
